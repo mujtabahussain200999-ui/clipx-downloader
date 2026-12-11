@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#080c09"><title>ClipX Universal Downloader</title>
+<style>
+:root{--bg:#080c09;--panel:#111914;--line:#29382e;--g:#a7ff4f;--muted:#9aaba0;--white:#f3f8f4}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#1a3020,transparent 48%),var(--bg);color:var(--white);font:15px system-ui,Arial}.wrap{max-width:850px;margin:auto;padding:22px 16px 45px}.top{display:flex;justify-content:space-between;align-items:center;gap:10px}.brand{font-size:22px;font-weight:950;letter-spacing:1px}.brand span,h1 span{color:var(--g)}.tag{font-size:11px;color:var(--g);border:1px solid #42652e;border-radius:30px;padding:7px 10px}.hero{text-align:center;padding:55px 0 30px}.ico{width:64px;height:64px;margin:0 auto 16px;display:grid;place-items:center;border-radius:18px;background:#17251a;border:1px solid #395b31;color:var(--g);font-size:30px}.hero h1{font-size:clamp(30px,6vw,46px);line-height:1.08;letter-spacing:-1px;margin:0 0 12px}.hero p{color:var(--muted);line-height:1.6;max-width:570px;margin:auto}.card{background:linear-gradient(145deg,#141d17,#0e1410);border:1px solid var(--line);border-radius:19px;padding:20px}.label{display:block;color:var(--muted);font-size:12px;margin-bottom:9px}.row{display:flex;gap:9px}.url{flex:1;min-width:0;background:#080e0a;color:white;border:1px solid #34463a;border-radius:12px;padding:15px;font-size:14px}.url:focus{outline:1px solid var(--g)}button,.action{border:1px solid var(--line);border-radius:11px;background:#19251d;color:white;font-weight:750;padding:13px 16px;cursor:pointer;text-decoration:none;text-align:center}.primary{background:var(--g);color:#091006;border-color:var(--g)}button:disabled{opacity:.5;cursor:not-allowed}.small{font-size:12px;line-height:1.6;color:var(--muted)}.result{display:none;margin-top:16px;border:1px solid var(--line);background:#0a100c;border-radius:14px;padding:16px}.result.show{display:block}.platform{font-size:18px;font-weight:800}.notice{background:#111d14;border:1px solid #2c472d;border-radius:12px;padding:13px;margin-top:14px}.actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}.actions>*{flex:1}.status{margin-top:12px;overflow-wrap:anywhere}.bar{height:8px;background:#26352a;border-radius:20px;overflow:hidden;margin-top:8px;display:none}.bar div{height:100%;width:0;background:var(--g)}.foot{text-align:center;margin-top:24px;color:var(--muted);font-size:11px;line-height:1.6}.bad{color:#ffb2a8}.good{color:var(--g)}@media(max-width:580px){.row{flex-direction:column}.row button{width:100%}.card{padding:15px}.hero{padding:43px 0 24px}.actions{flex-direction:column}}
+</style></head><body><div class="wrap">
+<header class="top"><div class="brand">CLIP<span>X</span> UNIVERSAL</div><div class="tag">GEMINI POWERED</div></header>
+<section class="hero"><div class="ico">↓</div><h1>Paste link.<br><span>Save what you're allowed to.</span></h1><p>Gemini-assisted link analysis with a server-side downloader for direct video-file URLs.</p></section>
+<section class="card"><label class="label" for="url">VIDEO / POST LINK</label><div class="row"><input id="url" class="url" type="url" inputmode="url" placeholder="Paste a video link here"><button id="check" class="primary">Analyse link</button></div>
+<div id="result" class="result" aria-live="polite"><div id="platform" class="platform"></div><p id="summary" class="small"></p><p id="ai" class="small"></p><div id="note" class="notice small"></div><div class="actions"><button id="download" class="primary" style="display:none">Download video</button><a id="open" class="action" href="#" target="_blank" rel="noopener">Open original link ↗</a></div><div id="bar" class="bar"><div id="fill"></div></div><p id="status" class="small status"></p></div>
+<p class="small">Direct file support: MP4, WebM, MOV, M4V, OGV. Social post URLs are identified, but are not extracted or bypassed.</p></section>
+<footer class="foot">Only download content you own or have permission to save. No bypassing private accounts, DRM, logins, or platform restrictions.</footer>
+</div>
+<script>
+const $=id=>document.getElementById(id);let current="";
+async function analyse(){
+ const url=$("url").value.trim();$("result").classList.remove("show");$("status").textContent="";
+ if(!url){$("status").textContent="Paste a link first.";return}
+ $("check").disabled=true;$("check").textContent="Checking…";
+ try{
+  const r=await fetch("/api/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url})});
+  const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Could not analyse link.");
+  current=url;$("platform").textContent=d.platform==="Unknown"?"Link detected":d.platform+" detected";
+  $("summary").textContent=d.directMedia?"Direct video file detected.":"Social post/page link detected.";
+  $("ai").textContent=d.aiSummary;$("note").textContent=d.note;
+  $("open").href=url;$("download").style.display=d.canTryDownload?"block":"none";
+  $("result").classList.add("show");
+ }catch(e){$("status").textContent=e.message;$("status").className="small status bad"}
+ finally{$("check").disabled=false;$("check").textContent="Analyse link"}
+}
+async function download(){
+ const b=$("download");b.disabled=true;$("status").textContent="Preparing secure download…";$("bar").style.display="block";$("fill").style.width="30%";
+ try{
+  const response=await fetch("/api/download?url="+encodeURIComponent(current));
+  if(!response.ok){let m="Download failed.";try{m=(await response.json()).error||m}catch{}throw new Error(m)}
+  const blob=await response.blob();if(!blob.size)throw new Error("Empty file received.");
+  $("fill").style.width="100%";const cd=response.headers.get("content-disposition")||"";const match=cd.match(/filename="([^"]+)"/);const filename=match?match[1]:"clipx-video.mp4";
+  const obj=URL.createObjectURL(blob),a=document.createElement("a");a.href=obj;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(obj),60000);
+  $("status").textContent="Download started · "+(blob.size/1048576).toFixed(2)+" MB";$("status").className="small status good";
+ }catch(e){$("status").textContent=e.message;$("status").className="small status bad"}
+ finally{b.disabled=false}
+}
+$("check").onclick=analyse;$("url").onkeydown=e=>{if(e.key==="Enter")analyse()};$("download").onclick=download;
+</script></body></html>
